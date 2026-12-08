@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Eğik Atış Laboratuvarı</title>
+<meta name="claude:search" content="Fizik dersi için eğik atış oyunu. Açıyı ve ilk hızı ayarlayıp topu hedefe düşürürsün; Dünya, Ay, Mars ve Jüpiter'in yerçekimi farklı seviyelerde karşına çıkar. Mavi baskı (blueprint) görünümlü, projectile motion simülasyonu gibi.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=Bricolage+Grotesque:wght@700&display=swap">
+<style>
+:root{--bg:#0e2a47;--panel:#123456;--line:#2f5f8f;--ink:#eaf3fb;--dim:#9fbdd8;--amber:#ffb703;--ok:#7be0a4;--bad:#ff7b6b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e2a47}}
+*{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:16px}
+h1{font:700 clamp(26px,5vw,38px)/1.1 "Bricolage Grotesque",system-ui,sans-serif;margin:8px 0 4px}
+.sub{color:var(--dim);margin:0 0 14px;max-width:60ch}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+.chip b{color:var(--amber)}
+canvas{width:100%;display:block;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+@media(max-width:560px){.ctl{grid-template-columns:1fr}}
+label{display:flex;justify-content:space-between;font-weight:600}
+label span{color:var(--amber);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--amber);height:32px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+button{font:600 16px "IBM Plex Sans",sans-serif;border:0;border-radius:6px;padding:12px 22px;cursor:pointer;background:var(--amber);color:#1b1300}
+button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#msg{min-height:3.2em;margin:14px 0 6px;padding:10px 14px;border-left:4px solid var(--line);background:var(--panel)}
+#msg.ok{border-color:var(--ok)}#msg.bad{border-color:var(--bad)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin-top:14px}
+.card h2{font:700 18px "Bricolage Grotesque",sans-serif;margin:0 0 6px}
+.card p{margin:4px 0;color:var(--dim)}
+.card code{color:var(--ink);font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>Eğik Atış Laboratuvarı</h1>
+<p class="sub">Açıyı ve ilk hızı ayarla, topu hedefe düşür. Her gezegenin yerçekimi farklı.</p>
+<div class="bar">
+  <div class="chip" id="lvl"></div>
+  <div class="chip">Yerçekimi: <b id="g"></b></div>
+  <div class="chip">Puan: <b id="score">0</b></div>
+</div>
+<canvas id="c" width="900" height="480"></canvas>
+<div class="ctl">
+  <div><label for="ang">Atış açısı <span id="angv"></span></label><input id="ang" type="range" min="5" max="85" value="45"></div>
+  <div><label for="spd">İlk hız <span id="spdv"></span></label><input id="spd" type="range" min="5" max="60" value="30"></div>
+</div>
+<div class="row"><button id="fire">Ateşle</button><button class="sec" id="skip" hidden>Sonraki seviye</button><button class="sec" id="reset">Baştan başla</button></div>
+<div id="msg" role="status" aria-live="polite"></div>
+<div class="card">
+  <h2>Kullanacağın formüller</h2>
+  <p>Menzil: <code>R = v² · sin(2θ) / g</code></p>
+  <p>Maksimum yükseklik: <code>H = v² · sin²θ / (2g)</code></p>
+  <p>Uçuş süresi: <code>T = 2 · v · sinθ / g</code></p>
+  <p id="tip"></p>
+</div>
+</main>
+<script>
+const LV=[
+ {p:"Dünya",g:9.81,d:60,w:null,tip:"İpucu: 45° en uzun menzili verir. R = 60 m için v ve θ'yı formülle seç."},
+ {p:"Ay",g:1.62,d:80,w:null,tip:"Yerçekimi küçük olunca aynı hızla top çok daha uzağa gider. Hızı düşür!"},
+ {p:"Dünya",g:9.81,d:120,w:{x:60,h:20},tip:"Duvarı aşmak için topu daha dik açıyla at: sin θ büyürse H büyür."},
+ {p:"Mars",g:3.71,d:100,w:{x:50,h:25},tip:"Mars'ta g ≈ 3,71 m/s². Önce menzili, sonra yüksekliği kontrol et."},
+ {p:"Jüpiter",g:24.79,d:90,w:{x:45,h:15},tip:"Jüpiter'de her şey ağır: yüksek hız gerekir ama top çabuk iner."}
+];
+const $=id=>document.getElementById(id),cv=$("c"),cx=cv.getContext("2d");
+let L=0,score=0,tries=0,anim=null,trail=[],done=false;
+const ang=$("ang"),spd=$("spd");
+function lv(){return LV[L]}
+function view(){const W=lv().d*1.45;return{W,s:cv.width/W}}
+function X(x){return 40+x*(cv.width-80)/view().W}
+function Y(y){return cv.height-50-y*(cv.width-80)/view().W}
+function draw(ball){
+  const l=lv(),{W}=view(),k=(cv.width-80)/W;
+  cx.clearRect(0,0,cv.width,cv.height);
+  cx.strokeStyle="rgba(120,170,220,.18)";cx.lineWidth=1;cx.font="12px IBM Plex Sans";cx.fillStyle="#9fbdd8";
+  const step=l.d>=100?20:10;
+  for(let m=0;m<=W;m+=step){cx.beginPath();cx.moveTo(X(m),0);cx.lineTo(X(m),cv.height-50);cx.stroke();cx.fillText(m+" m",X(m)+2,cv.height-32)}
+  for(let h=0;h*k<cv.height-50;h+=step){cx.beginPath();cx.moveTo(40,Y(h));cx.lineTo(cv.width,Y(h));cx.stroke()}
+  cx.strokeStyle="#eaf3fb";cx.lineWidth=2;cx.beginPath();cx.moveTo(0,Y(0));cx.lineTo(cv.width,Y(0));cx.stroke();
+  const r=Math.max(3,W*0.03);
+  cx.fillStyle=done?"#7be0a4":"#ff7b6b";cx.fillRect(X(l.d-r),Y(0)-6,2*r*k,6);
+  cx.fillStyle="#eaf3fb";cx.fillText("hedef",X(l.d)-14,Y(0)+30+4);
+  if(l.w){cx.fillStyle="#2f5f8f";cx.fillRect(X(l.w.x)-5,Y(l.w.h),10,l.w.h*k);cx.strokeStyle="#9fbdd8";cx.strokeRect(X(l.w.x)-5,Y(l.w.h),10,l.w.h*k)}
+  // gun
+  const a=ang.value*Math.PI/180;cx.strokeStyle="#ffb703";cx.lineWidth=6;cx.beginPath();cx.moveTo(X(0),Y(0));cx.lineTo(X(0)+Math.cos(a)*40,Y(0)-Math.sin(a)*40);cx.stroke();
+  cx.fillStyle="#ffb703";cx.beginPath();cx.arc(X(0),Y(0),9,0,7);cx.fill();
+  if(trail.length){cx.setLineDash([5,5]);cx.strokeStyle="#ffb703";cx.lineWidth=2;cx.beginPath();trail.forEach((p,i)=>i?cx.lineTo(X(p[0]),Y(p[1])):cx.moveTo(X(p[0]),Y(p[1])));cx.stroke();cx.setLineDash([])}
+  if(ball){cx.fillStyle="#fff";cx.beginPath();cx.arc(X(ball[0]),Y(ball[1]),7,0,7);cx.fill()}
+}
+function head(){const l=lv();$("lvl").innerHTML="Seviye <b>"+(L+1)+"/"+LV.length+"</b> · "+l.p+" · hedef "+l.d+" m";$("g").textContent=l.g+" m/s²";$("tip").textContent=l.tip;$("score").textContent=score}
+function say(t,c){$("msg").textContent=t;$("msg").className=c||""}
+function fire(){
+  if(anim||done)return;tries++;
+  const l=lv(),v=+spd.value,a=ang.value*Math.PI/180,g=l.g,vx=v*Math.cos(a),vy=v*Math.sin(a);
+  const T=2*vy/g,k=Math.max(1,T/3),r=Math.max(3,view().W*0.03);
+  trail=[];$("fire").disabled=true;let t0=null,hit=null;
+  function f(now){
+    if(!t0)t0=now;const t=(now-t0)/1000*k;
+    const x=vx*t,y=vy*t-0.5*g*t*t;
+    if(l.w&&Math.abs(x-l.w.x)<1&&y<l.w.h&&y>=0&&t>0.05)hit="wall";
+    if(y<0||hit){
+      const gx=hit?x:vx*T;
+      trail.push([gx,0]);anim=null;$("fire").disabled=false;end(hit,gx,r,v,a,T);return;
+    }
+    trail.push([x,y]);draw([x,y]);anim=requestAnimationFrame(f);
+  }
+  anim=requestAnimationFrame(f);
+}
+function end(hit,x,r,v,a,T){
+  const l=lv(),R=v*v*Math.sin(2*a)/l.g,H=v*v*Math.pow(Math.sin(a),2)/(2*l.g);
+  const info=" (R = "+R.toFixed(1)+" m, H = "+H.toFixed(1)+" m, T = "+T.toFixed(2)+" s)";
+  if(hit==="wall"){say("Top duvara çarptı. Açıyı artır ya da hızı yükselt."+info,"bad")}
+  else if(Math.abs(x-l.d)<=r){const pts=Math.max(20,100-20*(tries-1));score+=pts;done=true;head();
+    say("Hedef vurdu! +"+pts+" puan."+info,"ok");$("skip").hidden=false;$("skip").textContent=L<LV.length-1?"Sonraki seviye":"Sonucu gör";}
+  else{say((x<l.d?"Kısa kaldı":"Uzağa gitti")+": top "+x.toFixed(1)+" m'ye düştü, hedef "+l.d+" m."+info,"bad")}
+  draw();
+}
+function next(){
+  if(L<LV.length-1){L++;nl()}
+  else{say("Bütün seviyeler bitti! Toplam puan: "+score+" / "+LV.length*100+". Baştan oynayarak puanını artırabilirsin.","ok");$("skip").hidden=true}
+}
+function nl(){tries=0;done=false;trail=[];$("skip").hidden=true;head();say("Açı ve hız seç, sonra ateşle.");draw()}
+function sync(){$("angv").textContent=ang.value+"°";$("spdv").textContent=spd.value+" m/s";if(!anim)draw()}
+ang.oninput=spd.oninput=sync;
+$("fire").onclick=()=>{if(!done)fire()};
+$("skip").onclick=next;
+$("reset").onclick=()=>{if(anim)cancelAnimationFrame(anim);anim=null;$("fire").disabled=false;L=0;score=0;nl();sync()};
+addEventListener("keydown",e=>{if(e.code==="Space"&&e.target.tagName!=="BUTTON"){e.preventDefault();fire()}});
+nl();sync();
+</script>
+</body>
+</html>
